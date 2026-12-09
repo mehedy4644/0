@@ -2036,7 +2036,7 @@
     [j.rbBeA,j.VNBNn,j.xQwAf,j.cHyAQ,j.BWToX].forEach(am=>{
       const eV=eU,an=j.NXBIr(Y,am);
       an&&an.remove();
-    }),j.hVzUI(Q.authExpiry||0,j.DAyHD(R))?j.UONNQ(ai):await j.JCAkh(ah);
+    }),j.UONNQ(ai);
   }
   ());
 }
