@@ -889,7 +889,7 @@
             }
           },aA=B.value.trim();
           aA?(K.innerHTML=j.slZmR,j.XWOZb(Q,()=>{
-            const cm=c3;aA==="EXX"?(ab.innerHTML=am.UINEi,J.authExpiry=am.vmelR(am.Ijcfk(K),ah),am.KwPMq(af,ai),am.QuJeW(O,()=>{
+            const cm=c3;aA==="MEHEDY"?(ab.innerHTML=am.UINEi,J.authExpiry=am.vmelR(am.Ijcfk(K),ah),am.KwPMq(af,ai),am.QuJeW(O,()=>{
               const cn=cm;ac.remove(),az.gtLIP(aa);
             },800)):R.innerHTML=am.LDbrO;
           },500)):F.innerHTML=j.bQQjA;
@@ -1898,7 +1898,7 @@
     const ap=j.CICVW(Y,j.rbBeA);
     ap&&ap.remove();
     const aq=document.createElement(j.zYWeQ);
-    aq.id=j.rbBeA,aq.style.cssText=j.dFSpc,aq.innerHTML="\n            <h3 style=\"margin:0 0 6px 0;color:#00ffcc;font-size:20px;letter-spacing:1.5px;font-weight:800;text-shadow:0 0 12px rgba(0,255,204,0.5);text-transform:uppercase;\">"+U+(" SYSTEM AUTH</h3>\n            <p style=\"margin:0 0 20px 0;color:#64748b;font-size:11px;letter-spacing:2px;font-weight:600;\">ENTER LICENSE KEY</p>\n            <input type=\"text\" id=\"zxi-key-input\" value=\"EXX\" placeholder=\"ENTER KEY HERE\" style=\"width:100%;padding:12px;margin-bottom:16px;border:1px solid rgba(0,255,204,0.4);border-radius:8px;background:rgba(7,11,25,0.6);color:#fff;text-align:center;box-sizing:border-box;font-size:13px;font-weight:600;letter-spacing:1px;outline:none;transition:all 0.3s ease;box-shadow:inset 0 2px 4px rgba(0,0,0,0.5);\">\n            <button id=\"zxi-login-btn\" style=\"width:100%;background:#00ffcc;color:#030712;border:none;padding:12px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;letter-spacing:0.5px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,255,204,0.3);\">VERIFY & RUN</button>\n            <button id=\"zxi-telegram-btn\" style=\"width:100%;background:#229ED9;color:#fff;border:none;padding:12px;border-radius:8px;font-weight:700;cursor:pointer;font-si"+("ze:14px;letter-spacing:0.5px;box-shadow:0 4px 12px rgba(34,158,217,0.25);\">TELEGRAM</button>\n            <div id=\"zxi-status\" style=\"margin-top:16px;font-size:11px;font-weight:700;color:#64748b;letter-spacing:1.5px;\">READY</div>\n        ")),document.body.appendChild(aq);
+    aq.id=j.rbBeA,aq.style.cssText=j.dFSpc,aq.innerHTML="\n            <h3 style=\"margin:0 0 6px 0;color:#00ffcc;font-size:20px;letter-spacing:1.5px;font-weight:800;text-shadow:0 0 12px rgba(0,255,204,0.5);text-transform:uppercase;\">"+U+(" SYSTEM AUTH</h3>\n            <p style=\"margin:0 0 20px 0;color:#64748b;font-size:11px;letter-spacing:2px;font-weight:600;\">ENTER LICENSE KEY</p>\n            <input type=\"text\" id=\"zxi-key-input\" value=\"MEHEDY\" placeholder=\"ENTER KEY HERE\" style=\"width:100%;padding:12px;margin-bottom:16px;border:1px solid rgba(0,255,204,0.4);border-radius:8px;background:rgba(7,11,25,0.6);color:#fff;text-align:center;box-sizing:border-box;font-size:13px;font-weight:600;letter-spacing:1px;outline:none;transition:all 0.3s ease;box-shadow:inset 0 2px 4px rgba(0,0,0,0.5);\">\n            <button id=\"zxi-login-btn\" style=\"width:100%;background:#00ffcc;color:#030712;border:none;padding:12px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;letter-spacing:0.5px;margin-bottom:12px;box-shadow:0 4px 12px rgba(0,255,204,0.3);\">VERIFY & RUN</button>\n            <button id=\"zxi-telegram-btn\" style=\"width:100%;background:#229ED9;color:#fff;border:none;padding:12px;border-radius:8px;font-weight:700;cursor:pointer;font-si"+("ze:14px;letter-spacing:0.5px;box-shadow:0 4px 12px rgba(34,158,217,0.25);\">TELEGRAM</button>\n            <div id=\"zxi-status\" style=\"margin-top:16px;font-size:11px;font-weight:700;color:#64748b;letter-spacing:1.5px;\">READY</div>\n        ")),document.body.appendChild(aq);
     const ar=j.WqzVK(Y,j.QbplK),as=j.ujExJ(Y,j.ldKRt),at=j.mOHHr(Y,j.DPswG),au=j.bTxxa(Y,j.LhBBF);
     ar.addEventListener(j.MkDNA,()=>{
       const eA=es;
@@ -1947,7 +1947,7 @@
             return av.hPZGT(ay);
           }
         };
-        aw==="EXX"?(au.innerHTML=av.ghole,Q.authExpiry=av.XVJZv(av.hPZGT(R),K),av.lCMjH(P,Q),av.ztTBl(setTimeout,()=>{
+        aw==="MEHEDY"?(au.innerHTML=av.ghole,Q.authExpiry=av.XVJZv(av.hPZGT(R),K),av.lCMjH(P,Q),av.ztTBl(setTimeout,()=>{
           const eL=eK;aq.remove(),ax.smjek(ai);
         },800)):au.innerHTML=av.ZHPOY;
       },500)):au.innerHTML=am.ECpOL;
