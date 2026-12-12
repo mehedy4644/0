@@ -1576,6 +1576,7 @@
     else R.style.border=j.CoHNg,V.style.boxShadow=j.UVFsg;
   }
   function ae(){
+    return; // Animation disabled: do not create the intro overlay.
     const a0kI={
       a:0x115a,b:"f$NF",c:0x1303,d:"Qb!#",e:0x1189,f:"$fsP",g:0x654,h:"c)Z(",i:0x80c,j:"c)Z(",k:0x41a,l:0xbc2,m:"cwRz",n:0x148b,o:"wI(*",p:0xf59,q:"9Tmc",r:0x1ad,s:"9Tmc",t:0x86c,u:"6JEj",v:0x12ed,w:"9h*c",x:0x767,y:"[O8o",z:0x269,A:"f$NF",B:0x307,C:"wnpx",D:0xc00,E:"cwRz",F:0x118a,G:"5%ED"
     },a0kH={
