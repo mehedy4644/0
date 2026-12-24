@@ -22,7 +22,32 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                android.net.Uri uri = android.net.Uri.parse(url);
+                String host = uri.getHost();
+                boolean isWeb = url.startsWith("http://") || url.startsWith("https://");
+                if (isWeb && !"t.me".equals(host) && !"telegram.me".equals(host)) return false;
+                try {
+                    android.content.Intent i;
+                    if (url.startsWith("intent:")) {
+                        i = android.content.Intent.parseUri(url, android.content.Intent.URI_INTENT_SCHEME);
+                        i.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+                        i.setComponent(null);
+                        i.setSelector(null);
+                    } else {
+                        i = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri);
+                    }
+                    startActivity(i);
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MainActivity.this, "App not found",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+        });
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         setContentView(web);
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
