@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient());
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         setContentView(web);
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
     }
