@@ -18,5 +18,5 @@ jobs:
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: TestV1-apk
+          name: Ꮇᴇʜᴇᴅƴ-apk
           path: build/outputs/apk/debug/*.apk
