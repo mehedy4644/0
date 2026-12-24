@@ -1,4 +1,4 @@
-package com.mehedy.browser;
+package com.test.v1;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -9,7 +9,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "www.com";
+    private static final String DEFAULT_URL = "https://www.example.com";
     private WebView web;
     private SharedPreferences prefs;
 
@@ -47,8 +47,39 @@ public class MainActivity extends Activity {
             }
         });
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        setContentView(web);
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.addView(makeButton("\u21BB", v -> web.reload()));
+        bar.addView(makeButton("Clear", v -> confirmClear()));
+
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(web);
+        root.addView(bar, new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.END));
+        setContentView(root);
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
+    }
+
+    private android.widget.Button makeButton(String text, android.view.View.OnClickListener action) {
+        android.widget.Button b = new android.widget.Button(this);
+        b.setText(text);
+        b.setAlpha(0.7f);
+        b.setOnClickListener(action);
+        return b;
+    }
+
+    private void confirmClear() {
+        new AlertDialog.Builder(this)
+            .setTitle("Clear storage?")
+            .setMessage("Login and saved site data will be removed.")
+            .setPositiveButton("Clear", (d, w) -> {
+                android.webkit.WebStorage.getInstance().deleteAllData();
+                web.clearCache(true);
+                web.clearHistory();
+                android.webkit.CookieManager.getInstance().removeAllCookies(
+                        done -> web.loadUrl(prefs.getString("url", DEFAULT_URL)));
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private boolean leftApp = false;
