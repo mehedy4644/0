@@ -1,10 +1,10 @@
 plugins { id 'com.android.application' version '8.7.3' }
 
 android {
-    namespace 'com.test.v1'
+    namespace 'com.mehedy.browser'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.test.v1'
+        applicationId 'com.mehedy.browser'
         minSdk 21
         targetSdk 34
         versionCode 1
