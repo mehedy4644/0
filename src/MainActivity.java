@@ -17,6 +17,17 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getPreferences(MODE_PRIVATE);
+        String crash = prefs.getString("crash", null);
+        if (crash != null) {
+            prefs.edit().remove("crash").apply();
+            new AlertDialog.Builder(this).setTitle("Last crash").setMessage(crash)
+                    .setPositiveButton("OK", null).show();
+        }
+        final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            prefs.edit().putString("crash", android.util.Log.getStackTraceString(e)).commit();
+            old.uncaughtException(t, e);
+        });
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
