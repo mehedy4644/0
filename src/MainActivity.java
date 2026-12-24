@@ -1,17 +1,15 @@
-package com.test.v1;
+package com.mehedy.browser;
 
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "https://www.example.com";
+    private static final String DEFAULT_URL = "https://www.com";
     private WebView web;
     private SharedPreferences prefs;
 
@@ -53,19 +51,45 @@ public class MainActivity extends Activity {
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
     }
 
+    private boolean leftApp = false;
+
     @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 1, 0, "Change URL");
-        menu.add(0, 2, 0, "Reload");
-        return true;
+    protected void onStop() {
+        super.onStop();
+        leftApp = true;
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == 2) {
+    protected void onResume() {
+        super.onResume();
+        if (leftApp) {
+            leftApp = false;
             web.reload();
-            return true;
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    // Three-finger touch opens the Change URL box
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
+                && e.getPointerCount() == 3) {
+            showUrlDialog();
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private void showUrlDialog() {
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString("url", DEFAULT_URL));
@@ -81,7 +105,6 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton("Cancel", null)
             .show();
-        return true;
     }
 
     @Override
