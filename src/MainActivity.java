@@ -9,7 +9,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "https://www.com";
+    private static final String DEFAULT_URL = "www.com";
     private WebView web;
     private SharedPreferences prefs;
 
