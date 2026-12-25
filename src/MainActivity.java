@@ -6,19 +6,17 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.WebResourceRequest;
+import android.widget.EditText;
 import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "https://pipefitter.in/";
+    private static final String DEFAULT_URL = "www.com";
     private WebView web;
     private SharedPreferences prefs;
     private String automationScript;
-    private boolean injectedForCurrentLoad = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,52 +33,21 @@ public class MainActivity extends Activity {
             prefs.edit().putString("crash", android.util.Log.getStackTraceString(e)).commit();
             old.uncaughtException(t, e);
         });
+        // Load the original extension script, but do NOT execute it automatically.
         try {
             automationScript = readAsset("0.js");
         } catch (Exception e) {
-            Log.e("MehedyBrowser", "Unable to load automation script", e);
+            Log.e("MehedyBrowser", "Unable to load 0.js", e);
             automationScript = null;
         }
+
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                // A fresh document load gets one content-script execution, like the CRX.
-                injectedForCurrentLoad = false;
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                // WebView's evaluateJavascript runs in the page's MAIN JavaScript world.
-                // Match the CRX's document_idle timing and host permissions.
-                if (injectedForCurrentLoad || !url.equals(view.getUrl()) || !isPipefitterUrl(url)) {
-                    return;
-                }
-                if (automationScript == null || automationScript.isEmpty()) {
-                    Log.e("MehedyBrowser", "Automation script is missing from assets/0.js");
-                    return;
-                }
-                injectedForCurrentLoad = true;
-                view.evaluateJavascript(automationScript, result ->
-                        Log.d("MehedyBrowser", "Pipefitter automation injected"));
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleUrl(request.getUrl().toString());
-            }
-
-            @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(url);
-            }
-
-            private boolean handleUrl(String url) {
                 android.net.Uri uri = android.net.Uri.parse(url);
                 String host = uri.getHost();
                 boolean isWeb = url.startsWith("http://") || url.startsWith("https://");
@@ -106,6 +73,7 @@ public class MainActivity extends Activity {
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
         bar.addView(makeButton("\u21BB", v -> web.reload()));
+        bar.addView(makeButton("Run", v -> runBookmarkScript()));
         bar.addView(makeButton("Clear", v -> confirmClear()));
 
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -116,7 +84,6 @@ public class MainActivity extends Activity {
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
     }
 
-
     private boolean isPipefitterUrl(String url) {
         try {
             android.net.Uri uri = android.net.Uri.parse(url);
@@ -124,8 +91,10 @@ public class MainActivity extends Activity {
             String host = uri.getHost();
             if (host == null || scheme == null) return false;
             host = host.toLowerCase(java.util.Locale.ROOT);
-            boolean allowedScheme = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
-            return allowedScheme && ("pipefitter.in".equals(host) || host.endsWith(".pipefitter.in"));
+            boolean validScheme = "http".equalsIgnoreCase(scheme)
+                    || "https".equalsIgnoreCase(scheme);
+            return validScheme && ("pipefitter.in".equals(host)
+                    || host.endsWith(".pipefitter.in"));
         } catch (Exception ignored) {
             return false;
         }
@@ -139,6 +108,26 @@ public class MainActivity extends Activity {
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    private void runBookmarkScript() {
+        String currentUrl = web.getUrl();
+        if (currentUrl == null || !isPipefitterUrl(currentUrl)) {
+            android.widget.Toast.makeText(this,
+                    "আগে pipefitter.in-এর টার্গেট পেজ খুলুন",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (automationScript == null || automationScript.isEmpty()) {
+            android.widget.Toast.makeText(this, "0.js ফাইল পাওয়া যায়নি",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        web.evaluateJavascript(automationScript, result -> {
+            Log.d("MehedyBrowser", "Bookmark script result: " + result);
+            android.widget.Toast.makeText(this, "Bookmark script চালানো হয়েছে",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
     }
 
     private android.widget.Button makeButton(String text, android.view.View.OnClickListener action) {
@@ -162,23 +151,6 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton("Cancel", null)
             .show();
-    }
-
-    private boolean leftApp = false;
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        leftApp = true;
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (leftApp) {
-            leftApp = false;
-            web.reload();
-        }
     }
 
     @Override
