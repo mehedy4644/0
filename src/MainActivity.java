@@ -9,7 +9,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "www.com";
+    private static final String DEFAULT_URL = "https://pipefitter.in";
     private WebView web;
     private SharedPreferences prefs;
 
@@ -32,6 +32,11 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                runAuto(url);
+            }
+
             @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -61,6 +66,8 @@ public class MainActivity extends Activity {
         android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
         bar.addView(makeButton("\u21BB", v -> web.reload()));
         bar.addView(makeButton("Clear", v -> confirmClear()));
+        bar.addView(makeButton("JS", v -> showScriptDialog()));
+        bar.addView(makeButton("\u25B6", v -> runScript()));
 
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(web);
@@ -76,6 +83,40 @@ public class MainActivity extends Activity {
         b.setAlpha(0.7f);
         b.setOnClickListener(action);
         return b;
+    }
+
+    // Runs assets/auto.js once per page, on pipefitter.in only
+    private void runAuto(String url) {
+        String host = android.net.Uri.parse(url).getHost();
+        if (host == null || !(host.equals("pipefitter.in") || host.endsWith(".pipefitter.in"))) return;
+        try (java.util.Scanner sc = new java.util.Scanner(getAssets().open("auto.js"), "UTF-8")) {
+            String js = sc.useDelimiter("\\A").next();
+            web.evaluateJavascript("if(!window.__auto){window.__auto=1;\n" + js + "\n}", null);
+        } catch (java.io.IOException e) {
+            android.widget.Toast.makeText(this, "auto.js not found",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void runScript() {
+        String js = prefs.getString("script", "").trim();
+        if (js.startsWith("javascript:")) js = android.net.Uri.decode(js.substring(11));
+        if (!js.isEmpty()) web.evaluateJavascript(js, null);
+    }
+
+    private void showScriptDialog() {
+        final EditText input = new EditText(this);
+        input.setMinLines(5);
+        input.setMaxLines(10);
+        input.setText(prefs.getString("script", ""));
+        new AlertDialog.Builder(this)
+            .setTitle("JavaScript")
+            .setView(input)
+            .setPositiveButton("Save", (d, w) -> {
+                prefs.edit().putString("script", input.getText().toString()).apply();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private void confirmClear() {
