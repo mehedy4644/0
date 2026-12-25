@@ -2,105 +2,108 @@ package com.mehedy.browser;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
-import android.util.Log;
+import android.widget.Toast;
+
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "www.com";
+    private static final String DEFAULT_URL = "https://aincradmod.com/getkey";
+    private static final String SCRIPT_FILE = "0.js";
+
     private WebView web;
     private SharedPreferences prefs;
-    private String automationScript;
+    private String pipefitterScript;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getPreferences(MODE_PRIVATE);
-        String crash = prefs.getString("crash", null);
-        if (crash != null) {
-            prefs.edit().remove("crash").apply();
-            new AlertDialog.Builder(this).setTitle("Last crash").setMessage(crash)
-                    .setPositiveButton("OK", null).show();
-        }
+
         final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-            prefs.edit().putString("crash", android.util.Log.getStackTraceString(e)).commit();
-            old.uncaughtException(t, e);
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            prefs.edit().putString("crash", android.util.Log.getStackTraceString(error)).commit();
+            if (old != null) old.uncaughtException(thread, error);
         });
-        // Load the original extension script, but do NOT execute it automatically.
+
+        String previousCrash = prefs.getString("crash", null);
+        if (previousCrash != null) {
+            prefs.edit().remove("crash").apply();
+            new AlertDialog.Builder(this)
+                    .setTitle("Last crash")
+                    .setMessage(previousCrash)
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
+
         try {
-            automationScript = readAsset("0.js");
-        } catch (Exception e) {
-            Log.e("MehedyBrowser", "Unable to load 0.js", e);
-            automationScript = null;
+            pipefitterScript = readAsset(SCRIPT_FILE);
+        } catch (IOException e) {
+            pipefitterScript = null;
+            Toast.makeText(this, "Automation script could not be loaded", Toast.LENGTH_LONG).show();
         }
 
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleUrl(view, request.getUrl().toString());
+            }
+
             @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                android.net.Uri uri = android.net.Uri.parse(url);
-                String host = uri.getHost();
-                boolean isWeb = url.startsWith("http://") || url.startsWith("https://");
-                if (isWeb && !"t.me".equals(host) && !"telegram.me".equals(host)) return false;
-                try {
-                    android.content.Intent i;
-                    if (url.startsWith("intent:")) {
-                        i = android.content.Intent.parseUri(url, android.content.Intent.URI_INTENT_SCHEME);
-                        i.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
-                        i.setComponent(null);
-                        i.setSelector(null);
-                    } else {
-                        i = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri);
-                    }
-                    startActivity(i);
-                } catch (Exception e) {
-                    android.widget.Toast.makeText(MainActivity.this, "App not found",
-                            android.widget.Toast.LENGTH_SHORT).show();
+                return handleUrl(view, url);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // The supplied script is run only on pipefitter.in pages, matching
+                // the original extension's host restriction. It is not injected on
+                // GetKey or Vplink pages.
+                if (isPipefitterUrl(url) && pipefitterScript != null && !pipefitterScript.isEmpty()) {
+                    view.evaluateJavascript(pipefitterScript, null);
                 }
-                return true;
             }
         });
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
         android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         bar.addView(makeButton("\u21BB", v -> web.reload()));
-        bar.addView(makeButton("Run", v -> runBookmarkScript()));
         bar.addView(makeButton("Clear", v -> confirmClear()));
 
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(web);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(bar, new android.widget.FrameLayout.LayoutParams(-2, -2,
                 android.view.Gravity.BOTTOM | android.view.Gravity.END));
         setContentView(root);
-        web.loadUrl(prefs.getString("url", DEFAULT_URL));
+
+        String startUrl = prefs.getString("url", DEFAULT_URL);
+        if (startUrl == null || startUrl.trim().isEmpty()) startUrl = DEFAULT_URL;
+        web.loadUrl(startUrl);
     }
 
-    private boolean isPipefitterUrl(String url) {
-        try {
-            android.net.Uri uri = android.net.Uri.parse(url);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (host == null || scheme == null) return false;
-            host = host.toLowerCase(java.util.Locale.ROOT);
-            boolean validScheme = "http".equalsIgnoreCase(scheme)
-                    || "https".equalsIgnoreCase(scheme);
-            return validScheme && ("pipefitter.in".equals(host)
-                    || host.endsWith(".pipefitter.in"));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private String readAsset(String name) throws Exception {
+    private String readAsset(String name) throws IOException {
         try (InputStream in = getAssets().open(name);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
@@ -110,68 +113,97 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void runBookmarkScript() {
-        String currentUrl = web.getUrl();
-        if (currentUrl == null || !isPipefitterUrl(currentUrl)) {
-            android.widget.Toast.makeText(this,
-                    "আগে pipefitter.in-এর টার্গেট পেজ খুলুন",
-                    android.widget.Toast.LENGTH_SHORT).show();
-            return;
+    private boolean isPipefitterUrl(String value) {
+        try {
+            Uri uri = Uri.parse(value);
+            String host = uri.getHost();
+            return host != null && (host.equalsIgnoreCase("pipefitter.in")
+                    || host.toLowerCase(java.util.Locale.US).endsWith(".pipefitter.in"));
+        } catch (Exception ignored) {
+            return false;
         }
-        if (automationScript == null || automationScript.isEmpty()) {
-            android.widget.Toast.makeText(this, "0.js ফাইল পাওয়া যায়নি",
-                    android.widget.Toast.LENGTH_SHORT).show();
-            return;
+    }
+
+    private boolean handleUrl(WebView view, String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            if ("t.me".equalsIgnoreCase(host) || "telegram.me".equalsIgnoreCase(host)) {
+                openExternal(uri);
+                return true;
+            }
+            return false;
         }
-        web.evaluateJavascript(automationScript, result -> {
-            Log.d("MehedyBrowser", "Bookmark script result: " + result);
-            android.widget.Toast.makeText(this, "Bookmark script চালানো হয়েছে",
-                    android.widget.Toast.LENGTH_SHORT).show();
-        });
+
+        if ("intent".equalsIgnoreCase(scheme)) {
+            try {
+                Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.setComponent(null);
+                intent.setSelector(null);
+                startActivity(intent);
+            } catch (Exception e) {
+                Toast.makeText(this, "Required app not found", Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        }
+
+        openExternal(uri);
+        return true;
+    }
+
+    private void openExternal(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (Exception e) {
+            Toast.makeText(this, "No app can open this link", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private android.widget.Button makeButton(String text, android.view.View.OnClickListener action) {
-        android.widget.Button b = new android.widget.Button(this);
-        b.setText(text);
-        b.setAlpha(0.7f);
-        b.setOnClickListener(action);
-        return b;
+        android.widget.Button button = new android.widget.Button(this);
+        button.setText(text);
+        button.setAlpha(0.7f);
+        button.setOnClickListener(action);
+        return button;
     }
 
     private void confirmClear() {
         new AlertDialog.Builder(this)
-            .setTitle("Clear storage?")
-            .setMessage("Login and saved site data will be removed.")
-            .setPositiveButton("Clear", (d, w) -> {
-                android.webkit.WebStorage.getInstance().deleteAllData();
-                web.clearCache(true);
-                web.clearHistory();
-                android.webkit.CookieManager.getInstance().removeAllCookies(
-                        done -> web.loadUrl(prefs.getString("url", DEFAULT_URL)));
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+                .setTitle("Clear storage?")
+                .setMessage("Login, cookies and saved site data will be removed.")
+                .setPositiveButton("Clear", (dialog, which) -> {
+                    android.webkit.WebStorage.getInstance().deleteAllData();
+                    web.clearCache(true);
+                    web.clearHistory();
+                    CookieManager.getInstance().removeAllCookies(done -> web.loadUrl(DEFAULT_URL));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override
-    public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (focus) {
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
             getWindow().getDecorView().setSystemUiVisibility(
                     android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                            | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
     }
 
-    // Three-finger touch opens the Change URL box
+    // Three-finger touch opens the Change URL dialog.
     @Override
-    public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (e.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
-                && e.getPointerCount() == 3) {
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
+                && event.getPointerCount() == 3) {
             showUrlDialog();
         }
-        return super.dispatchTouchEvent(e);
+        return super.dispatchTouchEvent(event);
     }
 
     private void showUrlDialog() {
@@ -179,22 +211,24 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setText(prefs.getString("url", DEFAULT_URL));
         new AlertDialog.Builder(this)
-            .setTitle("Change URL")
-            .setView(input)
-            .setPositiveButton("OK", (d, w) -> {
-                String url = input.getText().toString().trim();
-                if (url.isEmpty()) return;
-                if (!url.startsWith("http")) url = "https://" + url;
-                prefs.edit().putString("url", url).apply();
-                web.loadUrl(url);
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+                .setTitle("Change URL")
+                .setView(input)
+                .setPositiveButton("OK", (dialog, which) -> {
+                    String url = input.getText().toString().trim();
+                    if (url.isEmpty()) return;
+                    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                        url = "https://" + url;
+                    }
+                    prefs.edit().putString("url", url).apply();
+                    web.loadUrl(url);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 }
