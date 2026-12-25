@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -19,18 +17,20 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String DEFAULT_URL = "https://aincradmod.com/getkey";
     private static final String SCRIPT_FILE = "0.js";
+    private static final int MAX_PIPEFITTER_RUNS = 3;
 
     private WebView web;
     private SharedPreferences prefs;
     private String pipefitterScript;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long pageGeneration = 0;
     private long injectedGeneration = -1;
     private String activePageUrl;
+    private int pipefitterRuns = 0;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -55,59 +55,73 @@ public class MainActivity extends Activity {
 
         try {
             pipefitterScript = readAsset(SCRIPT_FILE);
-        } catch (IOException e) {
+        } catch (IOException error) {
             pipefitterScript = null;
             Toast.makeText(this, "Automation script could not be loaded", Toast.LENGTH_LONG).show();
+            android.util.Log.e("MehedyBrowser", "Could not read assets/0.js", error);
         }
 
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        // Keep cookies and web storage in this same WebView session while the
+        // GetKey page and Pipefitter pages navigate between their own origins.
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, true);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleUrl(view, request.getUrl().toString());
-            }
-
-            @Override
-            @SuppressWarnings("deprecation")
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(view, url);
-            }
-
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
                 pageGeneration++;
                 activePageUrl = url;
-                final long generation = pageGeneration;
-
-                // Begin checking as soon as Pipefitter navigation starts. Inject
-                // when the DOM becomes interactive instead of waiting for the
-                // page-finished callback, which may miss redirect timers.
-                if (isPipefitterUrl(url) && hasPipefitterScript()) {
-                    waitForDomAndInject(view, url, generation, 0);
-                }
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Fallback injection if DOM readiness polling did not complete.
-                if (url != null && url.equals(activePageUrl)
-                        && isPipefitterUrl(url) && hasPipefitterScript()) {
-                    injectScriptOnce(view, url, pageGeneration);
+
+                // Match the supplied Chrome extension's document_idle timing.
+                // Inject only into the top-level Pipefitter document, once per
+                // document, and stop after the three intended page runs.
+                if (url == null || !url.equals(view.getUrl())
+                        || !url.equals(activePageUrl)
+                        || !isPipefitterUrl(url)
+                        || !hasPipefitterScript()
+                        || injectedGeneration == pageGeneration
+                        || pipefitterRuns >= MAX_PIPEFITTER_RUNS) {
+                    return;
                 }
+
+                final long generation = pageGeneration;
+                injectedGeneration = generation;
+                pipefitterRuns++;
+                view.evaluateJavascript(pipefitterScript, result ->
+                        android.util.Log.d("MehedyBrowser", "Pipefitter script executed for page "
+                                + pipefitterRuns + " of " + MAX_PIPEFITTER_RUNS));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (android.os.Build.VERSION.SDK_INT >= 24 && !request.isForMainFrame()) {
+                    return false;
+                }
+                return handleUrl(request.getUrl().toString());
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleUrl(url);
             }
         });
 
         android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
         bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        bar.addView(makeButton("\u21BB", v -> web.reload()));
+        bar.addView(makeButton("\u21BB", v -> reloadCurrentPage()));
         bar.addView(makeButton("Clear", v -> confirmClear()));
 
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -127,64 +141,57 @@ public class MainActivity extends Activity {
         return pipefitterScript != null && !pipefitterScript.trim().isEmpty();
     }
 
-    private void waitForDomAndInject(WebView view, String url, long generation, int attempt) {
-        if (generation != pageGeneration || injectedGeneration == generation
-                || url == null || !url.equals(activePageUrl)
-                || !isPipefitterUrl(url) || !hasPipefitterScript()) {
-            return;
-        }
-
-        view.evaluateJavascript("(function(){return document.readyState;})()", value -> {
-            if (generation != pageGeneration || injectedGeneration == generation) {
-                return;
-            }
-
-            if ("\"interactive\"".equals(value) || "\"complete\"".equals(value)) {
-                injectScriptOnce(view, url, generation);
-            } else if (attempt < 60) {
-                mainHandler.postDelayed(
-                        () -> waitForDomAndInject(view, url, generation, attempt + 1),
-                        100
-                );
-            }
-        });
-    }
-
-    private void injectScriptOnce(WebView view, String url, long generation) {
-        if (generation != pageGeneration || injectedGeneration == generation
-                || url == null || !url.equals(activePageUrl)
-                || !isPipefitterUrl(url) || !hasPipefitterScript()) {
-            return;
-        }
-
-        injectedGeneration = generation;
-        view.evaluateJavascript(pipefitterScript, null);
-    }
-
     private String readAsset(String name) throws IOException {
-        try (InputStream in = getAssets().open(name);
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (InputStream input = getAssets().open(name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
-            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
     private boolean isPipefitterUrl(String value) {
         try {
             Uri uri = Uri.parse(value);
+            String scheme = uri.getScheme();
             String host = uri.getHost();
-            return host != null && (host.equalsIgnoreCase("pipefitter.in")
-                    || host.toLowerCase(java.util.Locale.US).endsWith(".pipefitter.in"));
+            if (scheme == null || host == null) return false;
+            boolean webScheme = "http".equalsIgnoreCase(scheme)
+                    || "https".equalsIgnoreCase(scheme);
+            host = host.toLowerCase(Locale.ROOT);
+            boolean allowedHost = "pipefitter.in".equals(host)
+                    || host.endsWith(".pipefitter.in");
+            return webScheme && allowedHost;
         } catch (Exception ignored) {
             return false;
         }
     }
 
-    private boolean handleUrl(WebView view, String url) {
-        if (url == null) return false;
-        Uri uri = Uri.parse(url);
+    private boolean isGetKeyUrl(String value) {
+        try {
+            Uri uri = Uri.parse(value);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && "aincradmod.com".equalsIgnoreCase(uri.getHost())
+                    && "/getkey".equals(uri.getPath());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void reloadCurrentPage() {
+        if (web == null) return;
+        // A deliberate reload of GetKey starts a fresh three-page run.
+        if (isGetKeyUrl(web.getUrl())) {
+            pipefitterRuns = 0;
+            injectedGeneration = -1;
+        }
+        web.reload();
+    }
+
+    private boolean handleUrl(String value) {
+        if (value == null) return false;
+        Uri uri = Uri.parse(value);
         String scheme = uri.getScheme();
         String host = uri.getHost();
 
@@ -198,12 +205,12 @@ public class MainActivity extends Activity {
 
         if ("intent".equalsIgnoreCase(scheme)) {
             try {
-                Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                Intent intent = Intent.parseUri(value, Intent.URI_INTENT_SCHEME);
                 intent.addCategory(Intent.CATEGORY_BROWSABLE);
                 intent.setComponent(null);
                 intent.setSelector(null);
                 startActivity(intent);
-            } catch (Exception e) {
+            } catch (Exception error) {
                 Toast.makeText(this, "Required app not found", Toast.LENGTH_SHORT).show();
             }
             return true;
@@ -216,7 +223,7 @@ public class MainActivity extends Activity {
     private void openExternal(Uri uri) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (Exception e) {
+        } catch (Exception error) {
             Toast.makeText(this, "No app can open this link", Toast.LENGTH_SHORT).show();
         }
     }
@@ -237,7 +244,11 @@ public class MainActivity extends Activity {
                     android.webkit.WebStorage.getInstance().deleteAllData();
                     web.clearCache(true);
                     web.clearHistory();
-                    CookieManager.getInstance().removeAllCookies(done -> web.loadUrl(DEFAULT_URL));
+                    CookieManager.getInstance().removeAllCookies(done -> {
+                        pipefitterRuns = 0;
+                        injectedGeneration = -1;
+                        web.loadUrl(DEFAULT_URL);
+                    });
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -254,7 +265,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Three-finger touch opens the Change URL dialog.
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_POINTER_DOWN
@@ -272,13 +282,17 @@ public class MainActivity extends Activity {
                 .setTitle("Change URL")
                 .setView(input)
                 .setPositiveButton("OK", (dialog, which) -> {
-                    String url = input.getText().toString().trim();
-                    if (url.isEmpty()) return;
-                    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                        url = "https://" + url;
+                    String value = input.getText().toString().trim();
+                    if (value.isEmpty()) return;
+                    if (!value.startsWith("http://") && !value.startsWith("https://")) {
+                        value = "https://" + value;
                     }
-                    prefs.edit().putString("url", url).apply();
-                    web.loadUrl(url);
+                    prefs.edit().putString("url", value).apply();
+                    if (isGetKeyUrl(value)) {
+                        pipefitterRuns = 0;
+                        injectedGeneration = -1;
+                    }
+                    web.loadUrl(value);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
