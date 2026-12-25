@@ -6,12 +6,19 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.util.Log;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import android.widget.EditText;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "https://aincradmod.com/getkey";
+    private static final String DEFAULT_URL = "https://pipefitter.in/";
     private WebView web;
     private SharedPreferences prefs;
+    private String automationScript;
+    private boolean injectedForCurrentLoad = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -28,18 +35,52 @@ public class MainActivity extends Activity {
             prefs.edit().putString("crash", android.util.Log.getStackTraceString(e)).commit();
             old.uncaughtException(t, e);
         });
+        try {
+            automationScript = readAsset("0.js");
+        } catch (Exception e) {
+            Log.e("MehedyBrowser", "Unable to load automation script", e);
+            automationScript = null;
+        }
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                // A fresh document load gets one content-script execution, like the CRX.
+                injectedForCurrentLoad = false;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
-                runAuto(url);
+                super.onPageFinished(view, url);
+                // WebView's evaluateJavascript runs in the page's MAIN JavaScript world.
+                // Match the CRX's document_idle timing and host permissions.
+                if (injectedForCurrentLoad || !url.equals(view.getUrl()) || !isPipefitterUrl(url)) {
+                    return;
+                }
+                if (automationScript == null || automationScript.isEmpty()) {
+                    Log.e("MehedyBrowser", "Automation script is missing from assets/0.js");
+                    return;
+                }
+                injectedForCurrentLoad = true;
+                view.evaluateJavascript(automationScript, result ->
+                        Log.d("MehedyBrowser", "Pipefitter automation injected"));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleUrl(request.getUrl().toString());
             }
 
             @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleUrl(url);
+            }
+
+            private boolean handleUrl(String url) {
                 android.net.Uri uri = android.net.Uri.parse(url);
                 String host = uri.getHost();
                 boolean isWeb = url.startsWith("http://") || url.startsWith("https://");
@@ -66,8 +107,6 @@ public class MainActivity extends Activity {
         android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
         bar.addView(makeButton("\u21BB", v -> web.reload()));
         bar.addView(makeButton("Clear", v -> confirmClear()));
-        bar.addView(makeButton("JS", v -> showScriptDialog()));
-        bar.addView(makeButton("\u25B6", v -> runScript()));
 
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(web);
@@ -77,46 +116,37 @@ public class MainActivity extends Activity {
         web.loadUrl(prefs.getString("url", DEFAULT_URL));
     }
 
+
+    private boolean isPipefitterUrl(String url) {
+        try {
+            android.net.Uri uri = android.net.Uri.parse(url);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || scheme == null) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            boolean allowedScheme = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            return allowedScheme && ("pipefitter.in".equals(host) || host.endsWith(".pipefitter.in"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String readAsset(String name) throws Exception {
+        try (InputStream in = getAssets().open(name);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
     private android.widget.Button makeButton(String text, android.view.View.OnClickListener action) {
         android.widget.Button b = new android.widget.Button(this);
         b.setText(text);
         b.setAlpha(0.7f);
         b.setOnClickListener(action);
         return b;
-    }
-
-    // Runs assets/auto.js once per page, on pipefitter.in only
-    private void runAuto(String url) {
-        String host = android.net.Uri.parse(url).getHost();
-        if (host == null || !(host.equals("pipefitter.in") || host.endsWith(".pipefitter.in"))) return;
-        try (java.util.Scanner sc = new java.util.Scanner(getAssets().open("auto.js"), "UTF-8")) {
-            String js = sc.useDelimiter("\\A").next();
-            web.evaluateJavascript("if(!window.__auto){window.__auto=1;\n" + js + "\n}", null);
-        } catch (java.io.IOException e) {
-            android.widget.Toast.makeText(this, "auto.js not found",
-                    android.widget.Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void runScript() {
-        String js = prefs.getString("script", "").trim();
-        if (js.startsWith("javascript:")) js = android.net.Uri.decode(js.substring(11));
-        if (!js.isEmpty()) web.evaluateJavascript(js, null);
-    }
-
-    private void showScriptDialog() {
-        final EditText input = new EditText(this);
-        input.setMinLines(5);
-        input.setMaxLines(10);
-        input.setText(prefs.getString("script", ""));
-        new AlertDialog.Builder(this)
-            .setTitle("JavaScript")
-            .setView(input)
-            .setPositiveButton("Save", (d, w) -> {
-                prefs.edit().putString("script", input.getText().toString()).apply();
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
     }
 
     private void confirmClear() {
