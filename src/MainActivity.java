@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -25,6 +27,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private SharedPreferences prefs;
     private String pipefitterScript;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private long pageGeneration = 0;
+    private long injectedGeneration = -1;
+    private String activePageUrl;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -74,13 +80,27 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                pageGeneration++;
+                activePageUrl = url;
+                final long generation = pageGeneration;
+
+                // Begin checking as soon as Pipefitter navigation starts. Inject
+                // when the DOM becomes interactive instead of waiting for the
+                // page-finished callback, which may miss redirect timers.
+                if (isPipefitterUrl(url) && hasPipefitterScript()) {
+                    waitForDomAndInject(view, url, generation, 0);
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // The supplied script is run only on pipefitter.in pages, matching
-                // the original extension's host restriction. It is not injected on
-                // GetKey or Vplink pages.
-                if (isPipefitterUrl(url) && pipefitterScript != null && !pipefitterScript.isEmpty()) {
-                    view.evaluateJavascript(pipefitterScript, null);
+                // Fallback injection if DOM readiness polling did not complete.
+                if (url != null && url.equals(activePageUrl)
+                        && isPipefitterUrl(url) && hasPipefitterScript()) {
+                    injectScriptOnce(view, url, pageGeneration);
                 }
             }
         });
@@ -101,6 +121,44 @@ public class MainActivity extends Activity {
         String startUrl = prefs.getString("url", DEFAULT_URL);
         if (startUrl == null || startUrl.trim().isEmpty()) startUrl = DEFAULT_URL;
         web.loadUrl(startUrl);
+    }
+
+    private boolean hasPipefitterScript() {
+        return pipefitterScript != null && !pipefitterScript.trim().isEmpty();
+    }
+
+    private void waitForDomAndInject(WebView view, String url, long generation, int attempt) {
+        if (generation != pageGeneration || injectedGeneration == generation
+                || url == null || !url.equals(activePageUrl)
+                || !isPipefitterUrl(url) || !hasPipefitterScript()) {
+            return;
+        }
+
+        view.evaluateJavascript("(function(){return document.readyState;})()", value -> {
+            if (generation != pageGeneration || injectedGeneration == generation) {
+                return;
+            }
+
+            if ("\"interactive\"".equals(value) || "\"complete\"".equals(value)) {
+                injectScriptOnce(view, url, generation);
+            } else if (attempt < 60) {
+                mainHandler.postDelayed(
+                        () -> waitForDomAndInject(view, url, generation, attempt + 1),
+                        100
+                );
+            }
+        });
+    }
+
+    private void injectScriptOnce(WebView view, String url, long generation) {
+        if (generation != pageGeneration || injectedGeneration == generation
+                || url == null || !url.equals(activePageUrl)
+                || !isPipefitterUrl(url) || !hasPipefitterScript()) {
+            return;
+        }
+
+        injectedGeneration = generation;
+        view.evaluateJavascript(pipefitterScript, null);
     }
 
     private String readAsset(String name) throws IOException {
